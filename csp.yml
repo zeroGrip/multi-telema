@@ -1,0 +1,23 @@
+---
+# CSP adds these globals on top of Lua 5.1. The offline harness in tests/harness.lua
+# defines the same names, so both sides lint against one description.
+globals:
+  ac:
+    any: true
+  ui:
+    any: true
+  vec2:
+    any: true
+  vec3:
+    any: true
+  rgbm:
+    any: true
+  render:
+    any: true
+  script:
+    any: true
+  # CSP math helpers and table.clear() are not in the Lua 5.1 standard.
+  math:
+    property: new-fields
+  table:
+    property: new-fields

@@ -1,0 +1,9 @@
+# 4 spaces, not StyLua's 2: the code and the apps it is compared against (CMRT,
+# LapAlly, the CSP apps next door) are written that way.
+column_width = 120
+line_endings = "Unix"
+indent_type = "Spaces"
+indent_width = 4
+quote_style = "AutoPreferSingle"
+call_parentheses = "Always"
+collapse_simple_statement = "Input"

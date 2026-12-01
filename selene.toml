@@ -1,0 +1,8 @@
+std = "lua51+csp"
+
+[lints]
+# One-line guards (if x then return end) are the house style and stylua keeps them.
+multiple_statements = "allow"
+# Facts about shadowing in this codebase are deliberate: functions shadow the
+# module-level `sim` proxy, and the tests shadow local scaffolding names.
+shadowing = "allow"

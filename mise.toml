@@ -1,0 +1,63 @@
+[tools]
+# Static analysis lives in Rust because luacheck needs luarocks, which mise
+# cannot install on this setup.
+"ubi:Kampfkarren/selene" = "0.32.0"
+
+[env]
+# The app folder inside Assetto Corsa. Set it in mise.local.toml (gitignored):
+#   [env]
+#   AC_APP_DIR = "/path/to/assettocorsa/apps/lua/MultiTelemetry"
+AC_APP_DIR = ""
+
+[tasks.sdk]
+description = "Link the CSP Lua SDK from the game into .sdk for LuaLS"
+run = """
+sdk="$AC_APP_DIR/../../../extension/internal/lua-sdk"
+[ -n "$AC_APP_DIR" ] || { echo "AC_APP_DIR is not set: put it in mise.local.toml (see README)" >&2; exit 1; }
+[ -d "$sdk/ac_apps" ] || { echo "no lua-sdk at $sdk" >&2; exit 1; }
+rm -rf .sdk
+ln -s "$sdk" .sdk
+echo "linked .sdk -> $sdk"
+"""
+
+[tasks.build]
+description = "Assemble the shippable app into dist/"
+run = """
+rm -rf dist
+mkdir -p dist
+rsync -a manifest.ini MultiTelemetry.lua dist/
+rsync -a src dist/
+"""
+
+[tasks.sync]
+description = "Build and copy the app into the Assetto Corsa folder"
+depends = ["build"]
+run = """
+[ -n "$AC_APP_DIR" ] || { echo "AC_APP_DIR is not set: put it in mise.local.toml (see README)" >&2; exit 1; }
+[ -d "$AC_APP_DIR" ] || { echo "AC_APP_DIR does not exist: $AC_APP_DIR" >&2; exit 1; }
+rsync -rt --delete dist/ "$AC_APP_DIR/"
+"""
+
+[tasks.watch]
+description = "Watch the sources and sync instantly with Assetto Corsa"
+run = """
+watchexec -c --debounce 150ms \
+  -w src -w manifest.ini -w MultiTelemetry.lua -w mise.toml \
+  -- mise run sync
+"""
+
+[tasks.check]
+description = "Offline checks: module load, replay scenarios, per-frame allocation budget"
+run = "lua5.1 tests/run.lua"
+
+[tasks.lint]
+description = "Static checks with selene (Lua 5.1 plus the CSP globals)"
+run = "selene src tests"
+
+[tasks.fmt]
+description = "Format the sources with stylua"
+run = "stylua ."
+
+[tasks."fmt:check"]
+description = "Fail when a source is not stylua-formatted"
+run = "stylua --check ."

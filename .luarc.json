@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime": {
+    "version": "LuaJIT"
+  },
+  "workspace": {
+    "library": ["./.sdk/ac_apps"],
+    "preloadFileSize": 5000,
+    "maxPreload": 5000,
+    "checkThirdParty": false
+  },
+  "diagnostics": {
+    "globals": ["script"]
+  }
+}
