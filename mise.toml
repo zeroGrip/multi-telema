@@ -1,7 +1,7 @@
 [tools]
 # Static analysis lives in Rust because luacheck needs luarocks, which mise
 # cannot install on this setup.
-"ubi:Kampfkarren/selene" = "0.32.0"
+"github:Kampfkarren/selene" = "0.32.0"
 
 [env]
 # The app folder inside Assetto Corsa. Set it in mise.local.toml (gitignored):
