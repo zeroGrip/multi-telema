@@ -98,8 +98,8 @@ Slots `1..4`:
 | `slot1Enabled` / `slot2Enabled` | `true` / `true` |
 | `slot3Enabled` / `slot4Enabled` | `false` / `false` |
 | `slot1Car`..`slot4Car` | `0`, `1`, `2`, `3` |
-| `slot1Color` | `rgbm(0.00, 0.90, 1.00, 1.0)` Cyan |
-| `slot2Color` | `rgbm(1.00, 0.43, 0.00, 1.0)` Orange |
+| `slot1Color` | `rgbm(0.0314, 0.4196, 0.4627, 1.0)` `#086B76` |
+| `slot2Color` | `rgbm(0.2392, 0.2314, 0.6196, 1.0)` `#3D3B9E` |
 | `slot3Color` | `rgbm(0.46, 1.00, 0.01, 1.0)` Lime |
 | `slot4Color` | `rgbm(1.00, 0.16, 0.52, 1.0)` Magenta |
 

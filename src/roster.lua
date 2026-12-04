@@ -26,8 +26,8 @@ roster.SLOT_COLOR_KEYS = { 'slot1Color', 'slot2Color', 'slot3Color', 'slot4Color
 local ENABLED_DEFAULTS = { true, true, false, false }
 local CAR_DEFAULTS = { 0, 1, 2, 3 }
 local COLOR_DEFAULTS = {
-    { 0.00, 0.90, 1.00, 1.0 }, -- Cyan
-    { 1.00, 0.43, 0.00, 1.0 }, -- Orange
+    { 0.0314, 0.4196, 0.4627, 1.0 }, -- #086B76
+    { 0.2392, 0.2314, 0.6196, 1.0 }, -- #3D3B9E
     { 0.46, 1.00, 0.01, 1.0 }, -- Lime
     { 1.00, 0.16, 0.52, 1.0 }, -- Magenta
 }

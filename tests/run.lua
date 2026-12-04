@@ -349,8 +349,8 @@ check('config: defaults are present', function()
     assertEqual(roster.enabled(4), false, 'slot4 enabled')
     assertEqual(roster.carIndex(1), 0, 'slot1 car')
     assertEqual(roster.carIndex(4), 3, 'slot4 car')
-    assertEqual(roster.color(1).r, 0.00, 'slot1 color r')
-    assertEqual(roster.color(2).g, 0.43, 'slot2 color g')
+    assertEqual(roster.color(1).r, 0.0314, 'slot1 color r')
+    assertEqual(roster.color(2).g, 0.2314, 'slot2 color g')
     assertEqual(roster.color(1).mult, 1.0, 'slot color is rgbm')
     assertEqual(config.CLUTCH_INVERT, false, 'clutch invert')
 end)
@@ -432,7 +432,7 @@ check('roster: defaults fill every slot', function()
     assertEqual(roster.enabled(1), true, 'slot 1 enabled')
     assertEqual(roster.enabled(3), false, 'slot 3 enabled')
     assertEqual(roster.carIndex(4), 3, 'slot 4 car')
-    assertEqual(roster.color(2).g, 0.43, 'slot 2 colour')
+    assertEqual(roster.color(2).g, 0.2314, 'slot 2 colour')
 end)
 
 check('roster: an enabled slot in range resolves a car and index', function()
@@ -1157,9 +1157,9 @@ check('trail renderer: builds a quad ribbon on the track', function()
     assertNear(points[4].z, -0.5, 'L2 side')
 
     -- The picker stores sRGB; the renderer converts to linear for the HDR pass.
-    assertNear(colors[1].r, 0, 'slot colour r')
-    assertNear(colors[1].g, 0.7875, 'slot colour g (sRGB -> linear)', 1e-3)
-    assertNear(colors[1].b, 1, 'slot colour b')
+    assertNear(colors[1].r, 0.00243034, 'slot colour r (sRGB -> linear)', 1e-6)
+    assertNear(colors[1].g, 0.147021, 'slot colour g (sRGB -> linear)', 1e-3)
+    assertNear(colors[1].b, 0.181126, 'slot colour b (sRGB -> linear)', 1e-3)
     assertNear(colors[1].mult, 1.0, 'alpha')
 end)
 
@@ -1222,7 +1222,7 @@ check('trail renderer: brightness, opacity, height and stack are tunable', funct
     drawTransparentPass()
     local points, colors = endRenderCapture()
 
-    assertNear(colors[1].g, 0.7875 * 0.5, 'brightness scales the colour', 1e-3)
+    assertNear(colors[1].g, 0.147021 * 0.5, 'brightness scales the colour', 1e-3)
     assertNear(colors[1].mult, 0.4, 'opacity sets the base alpha')
 
     local minY, maxY = math.huge, -math.huge
@@ -1254,8 +1254,8 @@ check('trail renderer: the tonemap curve and white point scale the colour', func
     drawTransparentPass()
     local _, colors = endRenderCapture()
 
-    -- linear(0.9) = 0.7875; curve m=1 -> -ln(1 - 0.7875) = 1.548; * white 2 = 3.096
-    assertNear(colors[1].g, 3.096, 'curve + white point', 1e-2)
+    -- linear(0.4196) = 0.147021; curve m=1 -> -ln(1 - 0.147021) = 0.159021; * white 2 = 0.318042
+    assertNear(colors[1].g, 0.318042, 'curve + white point', 1e-3)
     assertNear(colors[1].mult, 1.0, 'opacity')
 end)
 
@@ -1281,8 +1281,8 @@ check('trail renderer: the exposure weight compensates scene exposure', function
     drawTransparentPass()
     local _, colors = endRenderCapture()
 
-    -- scale = white * exposure^(-q) = 1 * 2^-1 = 0.5; g = 0.7875 * 0.5
-    assertNear(colors[1].g, 0.39375, 'exposure weight', 1e-3)
+    -- scale = white * exposure^(-q) = 1 * 2^-1 = 0.5; g = 0.147021 * 0.5
+    assertNear(colors[1].g, 0.0735107, 'exposure weight', 1e-3)
 end)
 
 check('trail renderer: saturation 0 turns the ribbon grey', function()
@@ -1303,10 +1303,10 @@ check('trail renderer: saturation 0 turns the ribbon grey', function()
     drawTransparentPass()
     local _, colors = endRenderCapture()
 
-    -- luma(0, 0.7875, 1) = 0.2126*0 + 0.7152*0.7875 + 0.0722*1 = 0.6354
-    assertNear(colors[1].r, 0.6354, 'grey r', 1e-3)
-    assertNear(colors[1].g, 0.6354, 'grey g', 1e-3)
-    assertNear(colors[1].b, 0.6354, 'grey b', 1e-3)
+    -- luma(0.00243, 0.14702, 0.18113) = 0.11874
+    assertNear(colors[1].r, 0.118744, 'grey r', 1e-3)
+    assertNear(colors[1].g, 0.118744, 'grey g', 1e-3)
+    assertNear(colors[1].b, 0.118744, 'grey b', 1e-3)
 end)
 
 check('trail renderer: glow adds additive halo quads around the core', function()
