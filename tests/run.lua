@@ -1,5 +1,5 @@
 --[[
-    Offline checks for MultiTelemetry.
+    Offline checks for MultiTelema.
 
     There is no Assetto Corsa and no UI here: the harness replaces the few globals the
     app reaches for (ac, ui, vec2, rgbm, the CSP math helpers) and then runs the modules
@@ -84,10 +84,10 @@ require('src.trail_renderer')
 
 -- The entry point is not a module: CSP calls into the `script` table it defines.
 script = {}
-local chunk, loadErr = loadfile(root .. '/MultiTelemetry.lua')
-assertTrue(chunk ~= nil, 'MultiTelemetry.lua: ' .. tostring(loadErr))
+local chunk, loadErr = loadfile(root .. '/MultiTelema.lua')
+assertTrue(chunk ~= nil, 'MultiTelema.lua: ' .. tostring(loadErr))
 local entryOk, entryErr = pcall(chunk)
-assertTrue(entryOk, 'MultiTelemetry.lua failed to load: ' .. tostring(entryErr))
+assertTrue(entryOk, 'MultiTelema.lua failed to load: ' .. tostring(entryErr))
 
 local state = config.state
 

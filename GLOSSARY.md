@@ -1,4 +1,4 @@
-# MultiTelemetry
+# MultiTelema
 
 A CSP Lua app that draws live telemetry for up to four Assetto Corsa cars, in driving and in
 merged replays. The vocabulary below is the one the code, the spec and the tickets use; the

@@ -1,4 +1,4 @@
-name: Build MultiTelemetry
+name: Build MultiTelema
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "MultiTelemetry version: $version"
+          echo "MultiTelema version: $version"
 
       - name: Create zip
         id: package
@@ -50,7 +50,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: MultiTelemetry-${{ steps.version.outputs.version }}
+          name: MultiTelema-${{ steps.version.outputs.version }}
           path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
 
@@ -77,6 +77,6 @@ jobs:
           git tag "${tag}"
           git push origin "${tag}"
           gh release create "${tag}" "${ARCHIVE}" \
-            --title "MultiTelemetry ${VERSION}" \
+            --title "MultiTelema ${VERSION}" \
             --generate-notes \
             --latest

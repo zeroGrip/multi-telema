@@ -1,4 +1,4 @@
-# MultiTelemetry
+# MultiTelema
 
 A Custom Shaders Patch Lua app for Assetto Corsa: telemetry for up to four cars at once, read
 from `ac.getCar(i)`. It works in normal driving and in merged replays, and the overlay resizes
@@ -16,17 +16,16 @@ its colour on the track for the last 20 seconds.
 
 ## Install
 
-Download `MultiTelemetry-<version>.zip` from [Releases](../../releases/latest) and drag it onto
-Content Manager, or copy the content of `dist/` into
-`assettocorsa/apps/lua/MultiTelemetry/`. In-game, open the `MultiTelemetry` app from the app
-list; its settings window opens separately.
+Download `MultiTelema-<version>.zip` from [Releases](../../releases/latest) and drag it onto
+Content Manager, or copy the content of `dist/` into `assettocorsa/apps/lua/MultiTelema/`.
+In-game, open the `MultiTelema` app from the app list; its settings window opens separately.
 
 ## Development
 
 ```
 mise run sdk        # link the game's CSP Lua SDK into .sdk for LuaLS
 mise run build      # assemble the app into dist/
-mise run package    # build and pack MultiTelemetry-<version>.zip for Content Manager
+mise run package    # build and pack MultiTelema-<version>.zip for Content Manager
 mise run sync       # build and copy dist/ into the game
 mise run watch      # sync on every change
 mise run check      # offline harness: lua5.1 tests/run.lua
@@ -39,7 +38,7 @@ mise run fmt        # stylua
 
 ```toml
 [env]
-AC_APP_DIR = "/path/to/assettocorsa/apps/lua/MultiTelemetry"
+AC_APP_DIR = "/path/to/assettocorsa/apps/lua/MultiTelema"
 ```
 
 The sync only ever copies `dist/`, so the game folder is exactly what ships.
@@ -48,7 +47,7 @@ The sync only ever copies `dist/`, so the game folder is exactly what ships.
 
 ```
 manifest.ini           window and callback registration
-MultiTelemetry.lua     entry point; the name must match the app folder
+MultiTelema.lua        entry point; the name must match the app folder
 src/config.lua         ac.storage, the state cache, setters, reset
 src/roster.lua         slots: car binding, colour, car handle
 src/channels.lua       trace registry: key, label, field, default

@@ -6,7 +6,7 @@
 [env]
 # The app folder inside Assetto Corsa. Set it in mise.local.toml (gitignored):
 #   [env]
-#   AC_APP_DIR = "/path/to/assettocorsa/apps/lua/MultiTelemetry"
+#   AC_APP_DIR = "/path/to/assettocorsa/apps/lua/MultiTelema"
 AC_APP_DIR = ""
 
 [tasks.sdk]
@@ -25,7 +25,7 @@ description = "Assemble the shippable app into dist/"
 run = """
 rm -rf dist
 mkdir -p dist
-rsync -a manifest.ini MultiTelemetry.lua dist/
+rsync -a manifest.ini MultiTelema.lua dist/
 rsync -a src dist/
 """
 
@@ -37,18 +37,18 @@ sed -n 's/^[[:space:]]*VERSION[[:space:]]*=[[:space:]]*//p' manifest.ini \
 """
 
 [tasks.package]
-description = "Build and pack the app into MultiTelemetry-<version>.zip"
+description = "Build and pack the app into MultiTelema-<version>.zip"
 depends = ["build"]
 run = """
 set -eu
 version="$(mise run version)"
 [ -n "$version" ] || { echo "VERSION not found in manifest.ini" >&2; exit 1; }
-archive="MultiTelemetry-$version.zip"
+archive="MultiTelema-$version.zip"
 repo_root="$(pwd)"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
-mkdir -p "$staging/apps/lua/MultiTelemetry"
-cp -R dist/. "$staging/apps/lua/MultiTelemetry/"
+mkdir -p "$staging/apps/lua/MultiTelema"
+cp -R dist/. "$staging/apps/lua/MultiTelema/"
 rm -f "$archive"
 if command -v zip >/dev/null 2>&1; then
   (cd "$staging" && zip -r -9 "$repo_root/$archive" apps)
@@ -72,7 +72,7 @@ rsync -rt --delete dist/ "$AC_APP_DIR/"
 description = "Watch the sources and sync instantly with Assetto Corsa"
 run = """
 watchexec -c --debounce 150ms \
-  -w src -w manifest.ini -w MultiTelemetry.lua -w mise.toml \
+  -w src -w manifest.ini -w MultiTelema.lua -w mise.toml \
   -- mise run sync
 """
 

@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- `mise run package` and a GitHub Actions workflow that build `MultiTelemetry-<version>.zip`
+- `mise run package` and a GitHub Actions workflow that build `MultiTelema-<version>.zip`
   for Content Manager and can publish it as a GitHub Release.
 
 ## [0.2] - 2026-12-04

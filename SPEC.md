@@ -1,4 +1,4 @@
-# MultiTelemetry — technical specification
+# MultiTelema — technical specification
 
 A CSP Lua app for Assetto Corsa: live telemetry for up to four cars read from `ac.getCar(i)`,
 in normal driving and in merged replays. The window resizes for 16:9 and for the full width
@@ -11,7 +11,7 @@ source of truth for `manifest.ini`, so this page starts at §3.
 
 ## 3. Entry point and manifest
 
-`manifest.ini` registers two windows and the update callback; `MultiTelemetry.lua` is the
+`manifest.ini` registers two windows and the update callback; `MultiTelema.lua` is the
 entry point and its name must match the app folder. Modules load through
 `require('src.<name>')`.
 

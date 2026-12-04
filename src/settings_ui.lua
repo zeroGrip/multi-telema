@@ -101,7 +101,7 @@ local function drawSlot(slotIndex)
 end
 
 local function drawContent(_dt, state)
-    ui.text('MultiTelemetry')
+    ui.text('MultiTelema')
     ui.separator()
 
     ui.text('Slots')
