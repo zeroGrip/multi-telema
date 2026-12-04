@@ -16,14 +16,17 @@ its colour on the track for the last 20 seconds.
 
 ## Install
 
-Copy the content of `dist/` into `assettocorsa/apps/lua/MultiTelemetry/`. In-game, open the
-`MultiTelemetry` app from the app list; its settings window opens separately.
+Download `MultiTelemetry-<version>.zip` from [Releases](../../releases/latest) and drag it onto
+Content Manager, or copy the content of `dist/` into
+`assettocorsa/apps/lua/MultiTelemetry/`. In-game, open the `MultiTelemetry` app from the app
+list; its settings window opens separately.
 
 ## Development
 
 ```
 mise run sdk        # link the game's CSP Lua SDK into .sdk for LuaLS
 mise run build      # assemble the app into dist/
+mise run package    # build and pack MultiTelemetry-<version>.zip for Content Manager
 mise run sync       # build and copy dist/ into the game
 mise run watch      # sync on every change
 mise run check      # offline harness: lua5.1 tests/run.lua

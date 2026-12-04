@@ -1,5 +1,6 @@
 .sdk
 dist/
+/MultiTelemetry-*.zip
 __pycache__/
 .scratch/
 mise.local.toml
