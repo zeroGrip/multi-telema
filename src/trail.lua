@@ -6,8 +6,9 @@
     runs from script.update even while the overlay window is hidden; trail_renderer.lua only
     reads these buffers from render.on('main.track.transparent').
 
-    Positions are stored as reported by CSP (world coordinates). The renderer converts them
-    to the space glVertex expects; an origin shift must never rewrite this buffer.
+    Positions are stored as reported by CSP (world coordinates). The renderer passes them
+    straight to render.quad, which applies sim.originShift itself; an origin shift must never
+    rewrite this buffer.
 
     Every point also carries the pedal and speed samples used by the renderer's pedal edges
     and apex marks. They are stored at the same instant as the position, so a strip and a mark

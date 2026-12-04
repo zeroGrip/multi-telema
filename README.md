@@ -60,7 +60,7 @@ src/trail.lua          ring buffer of world-space trail points, sampling, resets
 src/trail_renderer.lua world-space band in main.track.transparent
 src/settings_ui.lua    settings window
 tests/run.lua          offline harness with CSP mocks
-docs/                  ADRs, in-game checklist, agent notes
+docs/                  ADRs and agent notes
 ```
 
 Modules load through `require('src.<name>')`. `dist/` is a build artifact and is never edited by
@@ -68,11 +68,10 @@ hand.
 
 ## Docs
 
-- [`SPEC.md`](SPEC.md) — the behaviour contract: settings, buffer, rendering, trails, edge cases.
+- [`SPEC.md`](SPEC.md) — the behaviour contract: settings, buffer, rendering, trails, edge cases
+  and the in-game verification pass.
 - [`GLOSSARY.md`](GLOSSARY.md) — the vocabulary the code, the spec and the tickets share.
 - [`docs/adr/`](docs/adr) — why the app is built the way it is.
-- [`docs/in-game-checklist.md`](docs/in-game-checklist.md) — the manual pass the offline harness
-  cannot cover.
 - [`AGENTS.md`](AGENTS.md) — instructions for coding agents.
 
 ## License

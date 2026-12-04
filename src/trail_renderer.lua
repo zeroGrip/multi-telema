@@ -47,10 +47,9 @@ local PEDAL_SKIP_ALPHA = 0.004
 -- The apex bar floats this far above the ribbon so ReadOnlyLessEqual cannot z-fight it.
 local MARK_LIFT = 0.005
 
--- glVertex takes world coordinates; CSP applies sim.originShift to the scene itself (its own
--- traffic tool draws track-spline points straight into glVertex). If the ribbon ever shows an
--- origin-shift offset in game, the fix is to subtract sim.originShift here, not to rewrite
--- the trail buffer.
+-- render.quad takes world coordinates; CSP applies sim.originShift itself. If the ribbon ever
+-- shows an origin-shift offset in game, the fix is to subtract sim.originShift here, not to
+-- rewrite the trail buffer.
 
 local function finite(v)
     return v == v and v ~= math.huge and v ~= -math.huge
