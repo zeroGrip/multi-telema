@@ -25,7 +25,7 @@ description = "Assemble the shippable app into dist/"
 run = """
 rm -rf dist
 mkdir -p dist
-rsync -a manifest.ini MultiTelema.lua dist/
+rsync -a manifest.ini MultiTelema.lua icon.png dist/
 rsync -a src dist/
 """
 

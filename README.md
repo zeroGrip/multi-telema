@@ -47,6 +47,7 @@ The sync only ever copies `dist/`, so the game folder is exactly what ships.
 
 ```
 manifest.ini           window and callback registration
+icon.png               app icon, 128x128
 MultiTelema.lua        entry point; the name must match the app folder
 src/config.lua         ac.storage, the state cache, setters, reset
 src/roster.lua         slots: car binding, colour, car handle
