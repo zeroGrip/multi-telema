@@ -51,7 +51,7 @@ mkdir -p "$staging/apps/lua/MultiTelema"
 cp -R dist/. "$staging/apps/lua/MultiTelema/"
 rm -f "$archive"
 if command -v zip >/dev/null 2>&1; then
-  (cd "$staging" && zip -r -9 "$repo_root/$archive" apps)
+  (cd "$staging" && zip -q -r -9 "$repo_root/$archive" apps)
 else
   (cd "$staging" && python3 -m zipfile -c "$repo_root/$archive" apps)
 fi
