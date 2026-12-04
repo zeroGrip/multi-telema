@@ -59,3 +59,16 @@ key, axis label, settings title, the `car` field and the slot array, the signed 
 inversion flag and the default. The buffer, the renderer, the settings UI and the config read
 it; a new trace with a direct field is one record instead of four parallel edits.
 _Avoid_: graph, signal, trace (the trace is what gets drawn from a channel)
+
+**Pedal edge**:
+The thin strip just outside one edge of a trail: green throttle on the driver's right, red
+brake on the left. Its alpha is the pedal value at that point, linear and not multiplied by
+`trailOpacity`, so a half-pressed pedal is half transparent and a released one disappears.
+The side comes from the direction of travel, not the car body.
+_Avoid_: rail, border, side line
+
+**Apex mark**:
+The white bar drawn perpendicular across a trail at the lowest-speed point of a corner. It is
+found by a stateless window scan over the stored speed samples (prominence, heading change,
+minimum speed, spacing), lives as long as its trail point and is not stored separately.
+_Avoid_: marker, tick, flag, apex line

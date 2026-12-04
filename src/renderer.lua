@@ -427,6 +427,12 @@ local function drawTrack(track, state, trackIndex)
 end
 
 function renderer.draw(_dt, state)
+    -- "Show channels" is a master switch: off hides the whole widget, so only the on-track
+    -- trails remain on screen.
+    if not state.showChannels then
+        return
+    end
+
     local s = getSim()
     if s == nil then
         return

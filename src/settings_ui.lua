@@ -112,19 +112,31 @@ local function drawContent(_dt, state)
 
     ui.separator()
     ui.text('Track trails')
-    if ui.checkbox('Show track trails', state.showTrails) then
+    if ui.checkbox('Main line', state.showTrails) then
         config.setBool('showTrails', not state.showTrails)
     end
+    toggle(state, 'showPedalLines', 'Pedal lines')
+    toggle(state, 'showApexMarks', 'Apex marks')
     for i = 1, #TRAIL_SLIDERS do
         local slider = TRAIL_SLIDERS[i]
+        -- Glow and the pedal edges overlap beside the ribbon, so the renderer suppresses the
+        -- halo while the edges are on. Grey the slider out instead of letting it do nothing.
+        local disabled = slider.key == 'trailGlow' and state.showPedalLines
+        if disabled then
+            ui.pushDisabled()
+        end
         local value, changed = ui.slider(slider.label, state[slider.key], slider.min, slider.max, slider.format)
-        if changed then
+        if disabled then
+            ui.popDisabled()
+        end
+        if changed and not disabled then
             config.setNumber(slider.key, value)
         end
     end
 
     ui.separator()
     ui.text('Channels')
+    toggle(state, 'showChannels', 'Show channels')
     toggle(state, 'showHeader', 'Header')
     for i = 1, channels.TRACE_COUNT do
         local channel = channels.TRACES[i]

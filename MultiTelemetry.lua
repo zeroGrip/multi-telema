@@ -32,7 +32,9 @@ function script.update(dt)
 end
 
 function script.windowMain(dt)
-    windowDrawn = true
+    -- With "Show channels" off the widget is fully hidden, so it counts as not drawn: the
+    -- telemetry buffers reset like after closing the window, while the trail keeps sampling.
+    windowDrawn = state.showChannels
     renderer.draw(dt, state)
 end
 

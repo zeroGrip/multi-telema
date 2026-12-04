@@ -319,10 +319,11 @@ check('config: defaults are present', function()
     assertEqual(s.lineThickness, 2.0, 'lineThickness')
     assertEqual(s.bgAlpha, 0.72, 'bgAlpha')
     assertEqual(s.fontScale, 1.0, 'fontScale')
+    assertEqual(s.showChannels, true, 'showChannels')
     assertEqual(s.showHeader, true, 'showHeader')
     assertEqual(s.showLiveBars, true, 'showLiveBars')
     assertEqual(s.showTrails, true, 'showTrails')
-    assertEqual(s.trailWidth, 0.25, 'trailWidth')
+    assertEqual(s.trailWidth, 0.1, 'trailWidth')
     assertEqual(s.trailBrightness, 0.5, 'trailBrightness')
     assertEqual(s.trailOpacity, 1.0, 'trailOpacity')
     assertEqual(s.trailHeight, 0.05, 'trailHeight')
@@ -330,7 +331,18 @@ check('config: defaults are present', function()
     assertEqual(s.trailCurve, 0.5, 'trailCurve')
     assertEqual(s.trailSaturation, 1.0, 'trailSaturation')
     assertEqual(s.trailExposureWeight, 0.0, 'trailExposureWeight')
-    assertEqual(s.trailGlow, 0.05, 'trailGlow')
+    assertEqual(s.trailGlow, 0, 'trailGlow')
+    assertEqual(s.showPedalLines, false, 'showPedalLines')
+    assertEqual(s.showApexMarks, true, 'showApexMarks')
+    assertEqual(s.trailPedalWidth, 0.06, 'trailPedalWidth')
+    assertEqual(s.trailMarkOpacity, 0.7, 'trailMarkOpacity')
+    assertEqual(s.trailMarkOverhang, 0.15, 'trailMarkOverhang')
+    assertEqual(s.trailMarkThickness, 0.03, 'trailMarkThickness')
+    assertEqual(s.trailMarkWindow, 10, 'trailMarkWindow')
+    assertEqual(s.trailMarkDrop, 1, 'trailMarkDrop')
+    assertEqual(s.trailMarkTurnDeg, 15, 'trailMarkTurnDeg')
+    assertEqual(s.trailMarkMinSpeed, 10, 'trailMarkMinSpeed')
+    assertEqual(s.trailMarkSpacing, 30, 'trailMarkSpacing')
     assertEqual(roster.enabled(1), true, 'slot1 enabled')
     assertEqual(roster.enabled(2), true, 'slot2 enabled')
     assertEqual(roster.enabled(3), false, 'slot3 enabled')
@@ -357,6 +369,9 @@ check('config: setters update state and storage', function()
     config.setBool('showTrails', false)
     assertEqual(s.showTrails, false, 'state showTrails')
 
+    config.setBool('showChannels', false)
+    assertEqual(s.showChannels, false, 'state showChannels')
+
     config.setNumber('trailWidth', 0.9)
     assertEqual(s.trailWidth, 0.9, 'state trailWidth')
 
@@ -366,6 +381,13 @@ check('config: setters update state and storage', function()
     assertEqual(s.trailOpacity, 0.5, 'state trailOpacity')
     config.setNumber('trailCurve', 0.7)
     assertEqual(s.trailCurve, 0.7, 'state trailCurve')
+
+    config.setBool('showPedalLines', true)
+    assertEqual(s.showPedalLines, true, 'state showPedalLines')
+    config.setBool('showApexMarks', true)
+    assertEqual(s.showApexMarks, true, 'state showApexMarks')
+    config.setNumber('trailPedalWidth', 0.1)
+    assertEqual(s.trailPedalWidth, 0.1, 'state trailPedalWidth')
 
     config.setSlotEnabled(3, true)
     assertEqual(roster.enabled(3), true, 'state slot3 enabled')
@@ -382,6 +404,8 @@ check('config: resetDefaults restores defaults', function()
     local s = config.state
     assertEqual(s.timeWindow, 5.0, 'timeWindow')
     assertEqual(s.showGas, true, 'showGas')
+    assertEqual(s.showPedalLines, false, 'showPedalLines reset')
+    assertEqual(s.showApexMarks, true, 'showApexMarks reset')
     assertEqual(roster.carIndex(2), 1, 'slot2 car')
     assertEqual(roster.enabled(3), false, 'slot3 enabled')
     assertEqual(roster.color(4).b, 0.52, 'slot4 color b')
@@ -477,6 +501,46 @@ check('settings: color square writes the picked color', function()
     ui.colorPicker = originalPicker
     if not ok then error(err, 0) end
     assertEqual(roster.color(1).r, 0.25, 'slot 1 color r')
+end)
+
+check('settings: trail overlay checkboxes toggle their flags', function()
+    resetSim()
+    config.resetDefaults()
+    local original = ui.checkbox
+    ui.checkbox = function(label)
+        return label == 'Show channels' or label == 'Main line' or label == 'Pedal lines' or label == 'Apex marks'
+    end
+    local ok, err = pcall(settingsUI.draw, 1 / 60, state)
+    ui.checkbox = original
+    if not ok then error(err, 0) end
+    assertEqual(state.showChannels, false, 'channels off')
+    assertEqual(state.showTrails, false, 'main line off')
+    assertEqual(state.showPedalLines, true, 'pedal lines on')
+    assertEqual(state.showApexMarks, false, 'apex marks off')
+    config.resetDefaults()
+end)
+
+check('settings: glow slider is disabled while pedal lines are on', function()
+    resetSim()
+    config.resetDefaults()
+    state.showPedalLines = true
+    ui.disabledDepth = 0
+    local original = ui.slider
+    local glowDepth, otherDepth = nil, nil
+    ui.slider = function(label, value)
+        if label == 'Glow' then
+            glowDepth = ui.disabledDepth
+        elseif otherDepth == nil then
+            otherDepth = ui.disabledDepth
+        end
+        return value, false
+    end
+    local ok, err = pcall(settingsUI.draw, 1 / 60, state)
+    ui.slider = original
+    if not ok then error(err, 0) end
+    assertEqual(glowDepth, 1, 'glow slider is disabled')
+    assertEqual(otherDepth, 0, 'other sliders stay enabled')
+    config.resetDefaults()
 end)
 
 check('buffer: 1200 samples at 60 fps', function()
@@ -859,7 +923,7 @@ check('trail: disabling a slot clears it', function()
     assertEqual(trail.slots[1].count, 0, 'slot 1 reset')
 end)
 
-check('trail: the global toggle clears and pauses sampling', function()
+check('trail: all overlays off clears and pauses sampling', function()
     resetSim()
     config.resetDefaults()
     trail.reset()
@@ -869,6 +933,7 @@ check('trail: the global toggle clears and pauses sampling', function()
     assertTrue(trail.slots[1].count > 0, 'points were written')
 
     state.showTrails = false
+    state.showApexMarks = false
     trail.update(1 / 60, state)
     assertEqual(trail.slots[1].count, 0, 'toggle off clears the line')
     assertEqual(trail.clock.now, 0, 'clock reset')
@@ -882,6 +947,36 @@ check('trail: the global toggle clears and pauses sampling', function()
     moveCar(0, 2, 0, 0)
     trail.update(1 / 60, state)
     assertEqual(trail.slots[1].count, 1, 'the line starts fresh when back on')
+end)
+
+check('trail: pedal lines keep sampling while the main line is off', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+
+    state.showTrails = false
+    state.showPedalLines = true
+    primeTrail(0, 3, 2)
+    assertTrue(trail.slots[1].count > 0, 'points are still written')
+
+    state.showTrails = false
+    state.showPedalLines = false
+    state.showApexMarks = false
+    trail.update(1 / 60, state)
+    assertEqual(trail.slots[1].count, 0, 'all overlays off clears the line')
+end)
+
+check('trail: apex marks keep sampling while the main line is off', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+
+    state.showTrails = false
+    state.showApexMarks = true
+    primeTrail(0, 3, 2)
+    assertTrue(trail.slots[1].count > 0, 'points are still written')
 end)
 
 check('trail: replay entry, seek and exit reset every slot', function()
@@ -973,6 +1068,41 @@ check('trail: the ring buffer wraps at MAX_POINTS', function()
     assertEqual(slot.count, trail.MAX_POINTS, 'ring is full')
     assertEqual(slot.head, ((1300 - 1) % trail.MAX_POINTS) + 1, 'head wrapped')
     assertEqual(slot.x[slot.head], 2600, 'newest point')
+end)
+
+check('trail: stores gas, brake and speed with every point', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+
+    cars[0].gas = 0.42
+    cars[0].brake = 0.17
+    cars[0].speedKmh = 123
+    primeTrail(0, 1, 2)
+
+    local slot = trail.slots[1]
+    local h = slot.head
+    assertEqual(slot.gas[h], 0.42, 'gas')
+    assertEqual(slot.brake[h], 0.17, 'brake')
+    assertEqual(slot.speed[h], 123, 'speed')
+end)
+
+check('trail: clamps pedal samples to 0..1', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+
+    cars[0].gas = 1.5
+    cars[0].brake = -0.2
+    cars[0].speedKmh = 80
+    primeTrail(0, 1, 2)
+
+    local slot = trail.slots[1]
+    local h = slot.head
+    assertEqual(slot.gas[h], 1, 'gas clamped to 1')
+    assertEqual(slot.brake[h], 0, 'brake clamped to 0')
 end)
 
 check('trail renderer: the live point uses the trail speed threshold', function()
@@ -1212,6 +1342,42 @@ check('trail renderer: glow adds additive halo quads around the core', function(
     assertNear(colors[7].mult, 0.85, 'core alpha', 1e-3)
 end)
 
+check('trail renderer: pedal lines suppress the glow and release it again', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = true
+    state.showPedalLines = true
+    state.showApexMarks = false
+    state.trailWidth = 0.5
+    state.trailOpacity = 1.0
+    state.trailGlow = 1.0
+    cars[0].gas = 0.5
+    cars[0].brake = 0
+    cars[0].speedKmh = 100
+
+    primeTrail(0, 3, 2)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, withPedals = endRenderCapture()
+    local halo = false
+    for i = 1, #withPedals do
+        if withPedals[i].blend == render.BlendMode.BlendAdd then
+            halo = true
+        end
+    end
+    assertEqual(halo, false, 'no halo while the pedal lines are on')
+
+    state.showPedalLines = false
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, withoutPedals = endRenderCapture()
+
+    assertEqual(withoutPedals[1].blend, render.BlendMode.BlendAdd, 'the halo returns with the pedal lines off')
+end)
+
 check('trail renderer: glow 0 draws only the core', function()
     resetSim()
     config.resetDefaults()
@@ -1251,7 +1417,339 @@ check('trail renderer: the whole trail uses the same opacity', function()
     end
 end)
 
-check('trail renderer: the toggle and disabled slots draw nothing', function()
+check('trail renderer: pedal edges sit outside the ribbon and follow the pedal', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showPedalLines = true
+    state.showApexMarks = false
+    state.trailWidth = 1.0
+    state.trailPedalWidth = 0.06
+    state.trailOpacity = 0.3
+    state.trailGlow = 0.0
+    state.trailBrightness = 1.0
+    state.trailCurve = 0.0
+    cars[0].gas = 0.5
+    cars[0].brake = 0.25
+    cars[0].speedKmh = 100
+
+    primeTrail(0, 4, 2) -- three segments
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local points, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 9, 'core + brake + gas per segment')
+    assertNear(colors[1].mult, 0.3, 'core alpha')
+    assertNear(colors[4].mult, 0.25, 'brake alpha is the pedal, not trailOpacity * pedal')
+    assertTrue(colors[4].r > colors[4].g, 'brake is red')
+    assertNear(colors[5].mult, 0.5, 'gas alpha is the pedal')
+    assertTrue(colors[5].g > colors[5].r, 'gas is green')
+
+    assertNear(points[13].z, -0.5, 'brake inner edge')
+    assertNear(points[14].z, -0.56, 'brake outer edge')
+    assertNear(points[17].z, 0.56, 'gas outer edge')
+    assertNear(points[18].z, 0.5, 'gas inner edge')
+end)
+
+check('trail renderer: pedal edge width is clamped to half the ribbon', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showPedalLines = true
+    state.showApexMarks = false
+    state.trailWidth = 0.1
+    state.trailPedalWidth = 0.06
+    state.trailGlow = 0.0
+    cars[0].gas = 0
+    cars[0].brake = 1
+    cars[0].speedKmh = 100
+
+    primeTrail(0, 3, 2) -- two segments
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local points = endRenderCapture()
+
+    -- half = 0.05, the strip is clamped to 0.05, so the outer edge is at 0.1.
+    assertNear(points[9].z, -0.05, 'inner edge')
+    assertNear(points[10].z, -0.1, 'outer edge')
+end)
+
+check('trail renderer: a zero pedal draws no edge quad', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showPedalLines = true
+    state.showApexMarks = false
+    state.trailGlow = 0.0
+    state.trailWidth = 0.5
+    cars[0].gas = 0
+    cars[0].brake = 0
+    cars[0].speedKmh = 100
+
+    primeTrail(0, 4, 2)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    endRenderCapture()
+
+    assertEqual(renderStats.quads, 3, 'core only')
+end)
+
+local function fillCurveSlot(count, speedMin, radius, spacing)
+    local slot = trail.slots[1]
+    radius = radius or 20
+    spacing = spacing or ((math.pi * 0.5 * radius) / (count - 1))
+    slot.count = count
+    slot.head = count
+    slot.lastCarIdx = 0
+    for i = 1, count do
+        local a = ((i - 1) * spacing) / radius
+        slot.x[i] = radius * math.sin(a)
+        slot.y[i] = 0
+        slot.z[i] = radius * (1 - math.cos(a))
+        slot.ux[i] = 0
+        slot.uy[i] = 1
+        slot.uz[i] = 0
+        slot.time[i] = 1
+        slot.gas[i] = 0.5
+        slot.brake[i] = 0
+        slot.speed[i] = 100
+    end
+    slot.speed[16] = speedMin
+    trail.clock.now = 1
+end
+
+check('trail renderer: apex marks a speed minimum in a corner', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailOpacity = 1.0
+    state.trailBrightness = 1.0
+    state.trailCurve = 0.0
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    fillCurveSlot(31, 40)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local points, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 31, '30 core segments and one mark')
+    local mark = colors[31]
+    assertNear(mark.r, 1, 'mark is white')
+    assertNear(mark.g, 1, 'mark is white')
+    assertNear(mark.b, 1, 'mark is white')
+    assertNear(mark.mult, 0.7, 'mark alpha')
+    assertNear(points[121].y, 0.055, 'mark is lifted above the ribbon')
+end)
+
+check('trail renderer: a straight speed dip is not an apex', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    local slot = trail.slots[1]
+    local count = 31
+    slot.count = count
+    slot.head = count
+    slot.lastCarIdx = 0
+    for i = 1, count do
+        slot.x[i] = (i - 1) * 2
+        slot.y[i] = 0
+        slot.z[i] = 0
+        slot.ux[i] = 0
+        slot.uy[i] = 1
+        slot.uz[i] = 0
+        slot.time[i] = 1
+        slot.gas[i] = 0
+        slot.brake[i] = 0
+        slot.speed[i] = 100
+    end
+    slot.speed[16] = 40
+    trail.clock.now = 1
+
+    beginRenderCapture()
+    drawTransparentPass()
+    endRenderCapture()
+
+    assertEqual(renderStats.quads, 30, 'no mark on a straight')
+end)
+
+check('trail renderer: apex marks a medium-radius corner', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = false
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    -- 1.5 m samples on a 100 m radius: the turn across the window is ~17 deg, which only the
+    -- full-window heading measure catches.
+    fillCurveSlot(41, 40, 100, 1.5)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    endRenderCapture()
+
+    assertEqual(renderStats.quads, 1, 'one mark on a fast corner')
+end)
+
+check('trail renderer: a constant-speed corner is not an apex', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = false
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    -- Every point is a local minimum here, so the drop gate is what keeps the spacing gate
+    -- from painting a bar every 30 m through the corner.
+    fillCurveSlot(41, 100)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    endRenderCapture()
+
+    assertEqual(renderStats.quads, 0, 'no mark without a speed drop')
+end)
+
+check('trail renderer: apex marks are drawn after every main line', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    state.showTrails = true
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0
+    cars[1].speedKmh = 0
+
+    fillCurveSlot(31, 40)
+
+    -- Slot 2: a straight ribbon on the second car, crossing the first car's apex.
+    local slot = trail.slots[2]
+    local count = 31
+    slot.count = count
+    slot.head = count
+    slot.lastCarIdx = 1
+    for i = 1, count do
+        slot.x[i] = (i - 1) * 2
+        slot.y[i] = 0
+        slot.z[i] = 5.86
+        slot.ux[i] = 0
+        slot.uy[i] = 1
+        slot.uz[i] = 0
+        slot.time[i] = 1
+        slot.gas[i] = 0
+        slot.brake[i] = 0
+        slot.speed[i] = 100
+    end
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 61, '30 + 30 core quads and one mark')
+    assertNear(colors[61].mult, 0.7, 'the mark is the last quad')
+    assertNear(colors[60].mult, 1.0, 'the second ribbon is drawn before the mark')
+end)
+
+check('trail renderer: the main line can be hidden while pedal lines stay', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = false
+    state.showPedalLines = true
+    state.showApexMarks = false
+    state.trailWidth = 1.0
+    state.trailGlow = 0.0
+    cars[0].gas = 0.5
+    cars[0].brake = 0.25
+    cars[0].speedKmh = 100
+
+    primeTrail(0, 4, 2) -- three segments
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 6, 'brake and gas per segment, no core')
+    assertNear(colors[1].mult, 0.25, 'brake alpha')
+    assertNear(colors[2].mult, 0.5, 'gas alpha')
+end)
+
+check('trail renderer: apex marks survive the main line being off', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = false
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    fillCurveSlot(31, 40)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 1, 'only the mark is drawn')
+    assertNear(colors[1].mult, 0.7, 'mark alpha')
+end)
+
+check('trail renderer: trail opacity does not fade apex marks', function()
+    resetSim()
+    config.resetDefaults()
+    trail.reset()
+    config.setSlotEnabled(2, false)
+    state.showTrails = false
+    state.showPedalLines = false
+    state.showApexMarks = true
+    state.trailWidth = 0.5
+    state.trailGlow = 0.0
+    state.trailOpacity = 0.0
+    cars[0].speedKmh = 0 -- no live point
+
+    fillCurveSlot(31, 40)
+
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, colors = endRenderCapture()
+
+    assertEqual(renderStats.quads, 1, 'only the mark is drawn')
+    assertNear(colors[1].mult, 0.7, 'mark alpha is independent of trail opacity')
+end)
+
+check('trail renderer: all overlays off and disabled slots draw nothing', function()
     resetSim()
     config.resetDefaults()
     trail.reset()
@@ -1262,7 +1760,7 @@ check('trail renderer: the toggle and disabled slots draw nothing', function()
     state.showTrails = false
     beginRenderCapture()
     drawTransparentPass()
-    assertEqual(#endRenderCapture(), 0, 'toggle off draws nothing')
+    assertEqual(#endRenderCapture(), 0, 'all overlays off draws nothing')
     state.showTrails = true
 
     config.setSlotEnabled(1, false)
@@ -1320,6 +1818,8 @@ check('trail renderer: four full trails allocate nothing per frame', function()
     resetSim()
     config.resetDefaults()
     trail.reset()
+    state.showPedalLines = true
+    state.showApexMarks = true
     sim.carsCount = 4
     for i = 0, 3 do
         cars[i] = {
@@ -1342,12 +1842,34 @@ check('trail renderer: four full trails allocate nothing per frame', function()
     config.setSlotCar(4, 3)
 
     trail.update(1 / 60, state)
-    for _ = 1, 240 do
+    -- A gentle circle with a varying speed, so the same frame exercises the pedal strips and
+    -- the apex scan (a straight line would never produce a mark).
+    for frame = 1, 240 do
         for i = 0, 3 do
-            moveCar(i, 2, 0, 0)
+            local angle = frame * 0.04 + i
+            local p = cars[i].position
+            p:set(p.x + math.cos(angle) * 2, p.y, p.z + math.sin(angle) * 2)
+            cars[i].speedKmh = 100 + 40 * math.sin(frame * 0.3 + i)
         end
         trail.update(1 / 60, state)
     end
+
+    -- Prove the measurement below actually covers both overlays: a gas strip per segment and
+    -- at least one apex mark, whose alpha is trailMarkOpacity, independent of trailOpacity.
+    beginRenderCapture()
+    drawTransparentPass()
+    local _, colors = endRenderCapture()
+    local strips, marks = 0, 0
+    for i = 1, #colors do
+        local mult = colors[i].mult
+        if math.abs(mult - 0.5) < 1e-9 then
+            strips = strips + 1
+        elseif math.abs(mult - 0.7) < 1e-9 then
+            marks = marks + 1
+        end
+    end
+    assertTrue(strips > 0, 'pedal strips are drawn')
+    assertTrue(marks > 0, 'apex marks are drawn')
 
     local bytes = measureAlloc(function(frames)
         for _ = 1, frames do
@@ -1371,6 +1893,27 @@ check('renderer: all channels off keeps the header and does not crash', function
     state.showClutch = false
     setWindow(360, 200)
     renderer.draw(1 / 60, state)
+    config.resetDefaults()
+end)
+
+check('renderer: show channels off draws nothing', function()
+    resetSim()
+    buffer.reset()
+    config.resetDefaults()
+    config.setBool('showChannels', false)
+    setWindow(800, 300)
+
+    local draws = 0
+    local original = ui.drawRectFilled
+    ui.drawRectFilled = function(...)
+        draws = draws + 1
+        return original(...)
+    end
+    local ok, err = pcall(renderer.draw, 1 / 60, state)
+    ui.drawRectFilled = original
+    if not ok then error(err, 0) end
+
+    assertEqual(draws, 0, 'no background or cards')
     config.resetDefaults()
 end)
 
@@ -1498,6 +2041,25 @@ check('entry: hiding the widget for over 0.25 s resets buffers', function()
         script.update(1 / 60)
     end
     assertEqual(buffer.slots[1].count, 0, 'buffers reset after hiding')
+end)
+
+check('entry: show channels off hides the widget but keeps the trail', function()
+    resetSim()
+    buffer.reset()
+    config.resetDefaults()
+    trail.reset()
+    config.setBool('showChannels', false)
+
+    for _ = 1, 16 do
+        script.windowMain(1 / 60)
+        script.update(1 / 60)
+    end
+    assertEqual(buffer.slots[1].count, 0, 'telemetry buffer stays empty')
+
+    moveCar(0, 2, 0, 0)
+    script.update(1 / 60)
+    assertTrue(trail.slots[1].count >= 1, 'the trail keeps sampling')
+    config.resetDefaults()
 end)
 
 check('entry: the trail samples while the widget is hidden', function()

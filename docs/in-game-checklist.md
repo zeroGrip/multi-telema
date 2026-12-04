@@ -24,8 +24,9 @@ observation; observations that need a spec change become a new ticket instead of
    and the other slots are untouched.
 9. **Hidden widget** for 2–3 seconds and shown again: no gap in the trace.
 10. **Two cards on the same car**: both live independently.
-11. **Track trails**: with `Show track trails` enabled every active car leaves a band of
-    its own colour for ~20 s; the colour matches the slot swatch.
+11. **Main line**: with `Main line` enabled every active car leaves a band of its own colour
+    for ~20 s; the colour matches the slot swatch. Turn it off: the band and its glow disappear
+    but `Pedal lines` and `Apex marks`, if enabled, stay visible.
 12. **Band height**: lies on the asphalt, neither floats nor sinks; behaves the same on
     kerbs, grass, gravel and in the pits. If the band floats, compare `car.position`
     against the wheel contact points.
@@ -46,3 +47,19 @@ observation; observations that need a spec change become a new ticket instead of
 19. **Stationary car**: no blobs or jitter while standing still; pulling away continues
     the band from the last point.
 20. **Mirrors**: bands are not drawn in the mirrors.
+21. **Pedal lines**: enable `Pedal lines`. With throttle applied a thin green strip runs along
+    the driver's right edge of the band, with brake a red strip on the left. The strip fades
+    with pedal pressure and disappears when the pedal is released, and it stays visible when
+    `Trail opacity` is lowered. Reversing or spinning swaps the sides on that stretch —
+    accepted.
+22. **Apex marks**: enable `Apex marks`. A white bar crosses the band at the slowest point of
+    a corner. Straights and gentle lifts get none, two corners closer than 30 m produce one
+    bar, and the bar sits on top of the band without flickering. Lower `Trail opacity`: the
+    bar keeps its own brightness. With two cars crossing, one car's bar stays above the
+    other car's band.
+23. **Glow and pedal lines**: with `Pedal lines` on, the `Glow` slider is greyed out and the
+    halo is gone. Turn `Pedal lines` off: the halo comes back with the value it had before,
+    without touching the slider.
+24. **Show channels**: uncheck `Show channels` — the whole telemetry widget disappears while
+    the track trails keep drawing. Check it again: the widget returns with an empty trace
+    (the buffers reset while it was hidden).

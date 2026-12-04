@@ -35,6 +35,18 @@ local GLOW_STEP_MAX = 0.18
 local MIN_DIR = 1e-6
 local MIN_LIVE_DISTANCE = 0.05
 
+-- Semantic colours for the pedal edges and apex marks, in sRGB like the slot picker. They go
+-- through the same tonemap calibration as the ribbon but keep their hue: trailSaturation is
+-- deliberately not applied to them.
+local GAS_COLOR = { r = 0.13, g = 0.80, b = 0.13 }
+local BRAKE_COLOR = { r = 1.00, g = 0.13, b = 0.13 }
+local MARK_COLOR = { r = 1.00, g = 1.00, b = 1.00 }
+
+-- A pedal edge fades to nothing at zero; a segment below this alpha is skipped entirely.
+local PEDAL_SKIP_ALPHA = 0.004
+-- The apex bar floats this far above the ribbon so ReadOnlyLessEqual cannot z-fight it.
+local MARK_LIFT = 0.005
+
 -- glVertex takes world coordinates; CSP applies sim.originShift to the scene itself (its own
 -- traffic tool draws track-spline points straight into glVertex). If the ribbon ever shows an
 -- origin-shift offset in game, the fix is to subtract sim.originShift here, not to rewrite
@@ -48,6 +60,7 @@ end
 local px, py, pz = {}, {}, {}
 local pux, puy, puz = {}, {}, {}
 local ptime = {}
+local pgas, pbrake, pspeed = {}, {}, {}
 local lx, ly, lz = {}, {}, {}
 local rx, ry, rz = {}, {}, {}
 -- Unit side vector and vertical offset per point. They do not depend on the ribbon width,
@@ -62,6 +75,9 @@ for i = 1, MAX_POINTS + 1 do
     puy[i] = 1
     puz[i] = 0
     ptime[i] = 0
+    pgas[i] = 0
+    pbrake[i] = 0
+    pspeed[i] = 0
     lx[i] = 0
     ly[i] = 0
     lz[i] = 0
@@ -92,6 +108,11 @@ local qd = vec3()
 
 -- Mutated per glow segment: same HDR colour as the core, weaker alpha.
 local haloColor = rgbm(1, 1, 1, 0)
+-- Mutated per strip segment and per apex mark; the RGB is set once per slot, the alpha per
+-- quad. No rgbm is created in the frame.
+local gasColor = rgbm(1, 1, 1, 0)
+local brakeColor = rgbm(1, 1, 1, 0)
+local markColor = rgbm(1, 1, 1, 0)
 
 local sim = nil
 
@@ -152,6 +173,68 @@ local function applySaturation(r, g, b, s)
     return r, g, b
 end
 
+-- The whole colour chain for one raw sRGB colour: picker sRGB -> linear -> saturation ->
+-- tonemap curve -> white point/exposure/brightness. The slot colour passes the user's
+-- saturation; the semantic pedal/mark colours pass 1 so they keep their hue.
+local function prepareColor(r, g, b, saturation, curve, scale)
+    r = srgbToLinear(r)
+    g = srgbToLinear(g)
+    b = srgbToLinear(b)
+    r, g, b = applySaturation(r, g, b, saturation)
+    r = curveChannel(r, curve) * scale
+    g = curveChannel(g, curve) * scale
+    b = curveChannel(b, curve) * scale
+    return r, g, b
+end
+
+-- White point, exposure and brightness shared by every colour in the frame.
+local function frameScale(state, sim)
+    -- Normalise to the current white point ourselves instead of relying on useWhiteRefPoint:
+    -- that keeps the colour readable and lets the calibration curve and exposure term act on
+    -- the same value. `sim.whiteReferencePoint` is the HDR brightness that looks white.
+    local white = sim and sim.whiteReferencePoint or 1
+    if white == nil or white ~= white or white <= 0 then
+        white = 1
+    end
+
+    local exposure = 1
+    if sim ~= nil then
+        local cameraExposure = sim.cameraExposure
+        local exposureMultiplier = sim.exposureMultiplier
+        if cameraExposure ~= nil and cameraExposure > 0 then
+            exposure = exposure * cameraExposure
+        end
+        if exposureMultiplier ~= nil and exposureMultiplier > 0 then
+            exposure = exposure * exposureMultiplier
+        end
+    end
+
+    local exposureWeight = state.trailExposureWeight or 0
+    local exposureFactor = 1
+    if exposureWeight ~= 0 and exposure > 0 then
+        exposureFactor = exposure ^ -exposureWeight
+    end
+
+    return white * exposureFactor * (state.trailBrightness or 1)
+end
+
+local function clamp01(v)
+    if v == nil or not finite(v) or v < 0 then
+        return 0
+    end
+    if v > 1 then
+        return 1
+    end
+    return v
+end
+
+local function nonNegative(v)
+    if v == nil or not finite(v) or v < 0 then
+        return 0
+    end
+    return v
+end
+
 local function updateColors(slotIndex, r, g, b, opacity)
     local c = colors[slotIndex]
     c.r = r
@@ -205,6 +288,9 @@ local function preparePoints(slotIndex, slot, now, sim)
         puy[i] = uy
         puz[i] = uz
         ptime[i] = slot.time[idx]
+        pgas[i] = clamp01(slot.gas[idx])
+        pbrake[i] = clamp01(slot.brake[idx])
+        pspeed[i] = nonNegative(slot.speed[idx])
     end
 
     -- The stored point can be up to MIN_DISTANCE behind the car. Connect the ribbon to the
@@ -231,6 +317,9 @@ local function preparePoints(slotIndex, slot, now, sim)
                 puy[n] = uy
                 puz[n] = uz
                 ptime[n] = now
+                pgas[n] = clamp01(car.gas)
+                pbrake[n] = clamp01(car.brake)
+                pspeed[n] = nonNegative(car.speedKmh)
             end
         end
     end
@@ -314,6 +403,120 @@ local function buildSides(n, halfWidth)
     end
 end
 
+-- Draws a white bar across the ribbon at every local speed minimum that sits in a corner.
+-- The scan is stateless: it looks at the speed window around each point, so a mark appears
+-- once the car has moved one window past the apex and disappears with its point.
+local function drawApexMarks(n, half, state)
+    local window = math.floor((state.trailMarkWindow or 0) + 0.5)
+    if window < 1 or n < window * 2 + 3 then
+        return
+    end
+
+    local drop = state.trailMarkDrop
+    local minSpeed = state.trailMarkMinSpeed
+    local spacing = state.trailMarkSpacing
+    local overhang = state.trailMarkOverhang
+    local thickness = state.trailMarkThickness
+    local opacity = state.trailMarkOpacity
+    local turn = state.trailMarkTurnDeg
+    if
+        drop == nil
+        or minSpeed == nil
+        or spacing == nil
+        or overhang == nil
+        or thickness == nil
+        or opacity == nil
+        or turn == nil
+    then
+        return
+    end
+
+    local cosTurn = math.cos(math.rad(turn))
+    local halfLength = half + overhang
+    local halfThick = thickness * 0.5
+    local spacingSq = spacing * spacing
+    local lastX, lastZ = nil, nil
+
+    -- Apex marks are a reference, not part of the ribbon: trailOpacity must not fade them.
+    markColor.mult = opacity
+
+    for i = window + 2, n - window - 1 do
+        local s = pspeed[i]
+        if s >= minSpeed then
+            local isMin = true
+            local maxS = s
+            for j = i - window, i + window do
+                local v = pspeed[j]
+                if v < s then
+                    isMin = false
+                    break
+                end
+                if v > maxS then
+                    maxS = v
+                end
+            end
+
+            if isMin and maxS - s >= drop then
+                -- Heading at the two edges of the window. The difference is the total turn
+                -- across the window, so a medium-radius corner still qualifies; comparing the
+                -- two halves instead would measure only half of it.
+                local ax = px[i - window + 1] - px[i - window - 1]
+                local ay = py[i - window + 1] - py[i - window - 1]
+                local az = pz[i - window + 1] - pz[i - window - 1]
+                local bx = px[i + window + 1] - px[i + window - 1]
+                local by = py[i + window + 1] - py[i + window - 1]
+                local bz = pz[i + window + 1] - pz[i + window - 1]
+                local la = math.sqrt(ax * ax + ay * ay + az * az)
+                local lb = math.sqrt(bx * bx + by * by + bz * bz)
+
+                if la > MIN_DIR and lb > MIN_DIR then
+                    local cosA = (ax * bx + ay * by + az * bz) / (la * lb)
+                    local farEnough = true
+                    if lastX ~= nil then
+                        local dx = px[i] - lastX
+                        local dz = pz[i] - lastZ
+                        if dx * dx + dz * dz < spacingSq then
+                            farEnough = false
+                        end
+                    end
+
+                    if cosA < cosTurn and farEnough then
+                        -- Tangent = side x up: the bar is perpendicular to the ribbon.
+                        local tx = sy[i] * puz[i] - sz[i] * puy[i]
+                        local ty = sz[i] * pux[i] - sx[i] * puz[i]
+                        local tz = sx[i] * puy[i] - sy[i] * pux[i]
+                        local tl = math.sqrt(tx * tx + ty * ty + tz * tz)
+
+                        if tl > MIN_DIR then
+                            tx = tx / tl
+                            ty = ty / tl
+                            tz = tz / tl
+
+                            local cx = px[i] + ox[i] + pux[i] * MARK_LIFT
+                            local cy = py[i] + oy[i] + puy[i] * MARK_LIFT
+                            local cz = pz[i] + oz[i] + puz[i] * MARK_LIFT
+                            local ex = sx[i] * halfLength
+                            local ey = sy[i] * halfLength
+                            local ez = sz[i] * halfLength
+                            local fx = tx * halfThick
+                            local fy = ty * halfThick
+                            local fz = tz * halfThick
+
+                            qa:set(cx + ex + fx, cy + ey + fy, cz + ez + fz)
+                            qb:set(cx - ex + fx, cy - ey + fy, cz - ez + fz)
+                            qc:set(cx - ex - fx, cy - ey - fy, cz - ez - fz)
+                            qd:set(cx + ex - fx, cy + ey - fy, cz + ez - fz)
+                            render.quad(qa, qb, qc, qd, markColor, nil, false)
+
+                            lastX, lastZ = px[i], pz[i]
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function drawSlot(state, slotIndex, now)
     local slot = trail.slots[slotIndex]
     local color = roster.color(slotIndex)
@@ -329,51 +532,31 @@ local function drawSlot(state, slotIndex, now)
         return
     end
 
-    local brightness = state.trailBrightness
     local opacity = state.trailOpacity
     local height = state.trailHeight
     local stack = state.trailStack
     local curve = state.trailCurve
     local saturation = state.trailSaturation
-    local exposureWeight = state.trailExposureWeight
+    local pedalWidth = state.trailPedalWidth
+    local showTrails = state.showTrails
+    local showPedalLines = state.showPedalLines
 
-    -- Normalise to the current white point ourselves instead of relying on useWhiteRefPoint:
-    -- that keeps the colour readable and lets the calibration curve and exposure term act on
-    -- the same value. `sim.whiteReferencePoint` is the HDR brightness that looks white.
-    local s = sim
-    local white = s and s.whiteReferencePoint or 1
-    if white == nil or white ~= white or white <= 0 then
-        white = 1
-    end
+    local scale = frameScale(state, sim)
 
-    local exposure = 1
-    if s ~= nil then
-        local cameraExposure = s.cameraExposure
-        local exposureMultiplier = s.exposureMultiplier
-        if cameraExposure ~= nil and cameraExposure > 0 then
-            exposure = exposure * cameraExposure
-        end
-        if exposureMultiplier ~= nil and exposureMultiplier > 0 then
-            exposure = exposure * exposureMultiplier
-        end
-    end
+    local cr, cg, cb = prepareColor(color.r, color.g, color.b, saturation, curve, scale)
+    local gasR, gasG, gasB = prepareColor(GAS_COLOR.r, GAS_COLOR.g, GAS_COLOR.b, 1, curve, scale)
+    local brakeR, brakeG, brakeB = prepareColor(BRAKE_COLOR.r, BRAKE_COLOR.g, BRAKE_COLOR.b, 1, curve, scale)
 
-    local exposureFactor = 1
-    if exposureWeight ~= 0 and exposure > 0 then
-        exposureFactor = exposure ^ -exposureWeight
-    end
+    gasColor.r, gasColor.g, gasColor.b = gasR, gasG, gasB
+    brakeColor.r, brakeColor.g, brakeColor.b = brakeR, brakeG, brakeB
 
-    local scale = white * exposureFactor * brightness
-
-    local cr = srgbToLinear(color.r)
-    local cg = srgbToLinear(color.g)
-    local cb = srgbToLinear(color.b)
-    cr, cg, cb = applySaturation(cr, cg, cb, saturation)
-    cr = curveChannel(cr, curve) * scale
-    cg = curveChannel(cg, curve) * scale
-    cb = curveChannel(cb, curve) * scale
-
+    -- Pedal edges and the additive halo fight for the same few centimetres beside the ribbon,
+    -- so the pedal lines win: glow is suppressed while they are visible. The stored value is
+    -- kept, so turning the pedal lines off brings the halo straight back.
     local glow = state.trailGlow
+    if showPedalLines then
+        glow = 0
+    end
 
     buildFrames(n, slotIndex, height, stack)
     updateColors(slotIndex, cr, cg, cb, opacity)
@@ -388,7 +571,7 @@ local function drawSlot(state, slotIndex, now)
 
     -- Glow first: additive light around the ribbon, then the core on top. Drawing the halo
     -- under the core keeps the centre from doubling up and leaves a soft edge past the ribbon.
-    if glow > 0 then
+    if showTrails and glow > 0 then
         local half = width * 0.5
         local step = half * GLOW_STEP_RATIO
         if step < GLOW_STEP_MIN then
@@ -415,26 +598,104 @@ local function drawSlot(state, slotIndex, now)
         render.setBlendMode(render.BlendMode.AlphaBlend)
     end
 
-    buildSides(n, width * 0.5)
-    for i = 1, n - 1 do
-        qa:set(lx[i], ly[i], lz[i])
-        qb:set(rx[i], ry[i], rz[i])
-        qc:set(rx[i + 1], ry[i + 1], rz[i + 1])
-        qd:set(lx[i + 1], ly[i + 1], lz[i + 1])
-        render.quad(qa, qb, qc, qd, color, nil, false)
+    -- The pedal strips reuse the core edges, so the sides are built even when the core itself
+    -- is hidden. The apex marks only need the frames.
+    if showTrails or showPedalLines then
+        buildSides(n, width * 0.5)
+    end
+
+    if showTrails then
+        for i = 1, n - 1 do
+            qa:set(lx[i], ly[i], lz[i])
+            qb:set(rx[i], ry[i], rz[i])
+            qc:set(rx[i + 1], ry[i + 1], rz[i + 1])
+            qd:set(lx[i + 1], ly[i + 1], lz[i + 1])
+            render.quad(qa, qb, qc, qd, color, nil, false)
+        end
+    end
+
+    -- Pedal edges: thin strips just outside the ribbon. The alpha is the pedal itself, not
+    -- trailOpacity: at half throttle the strip is already half transparent, and multiplying
+    -- by the ribbon's opacity would dim it twice.
+    if showPedalLines and pedalWidth ~= nil and pedalWidth > 0 then
+        local strip = pedalWidth
+        local maxStrip = width * 0.5
+        if strip > maxStrip then
+            strip = maxStrip
+        end
+
+        for i = 1, n - 1 do
+            local brakeAlpha = (pbrake[i] + pbrake[i + 1]) * 0.5
+            if brakeAlpha > PEDAL_SKIP_ALPHA then
+                brakeColor.mult = brakeAlpha
+                qa:set(lx[i], ly[i], lz[i])
+                qb:set(lx[i] + sx[i] * strip, ly[i] + sy[i] * strip, lz[i] + sz[i] * strip)
+                qc:set(lx[i + 1] + sx[i + 1] * strip, ly[i + 1] + sy[i + 1] * strip, lz[i + 1] + sz[i + 1] * strip)
+                qd:set(lx[i + 1], ly[i + 1], lz[i + 1])
+                render.quad(qa, qb, qc, qd, brakeColor, nil, false)
+            end
+
+            local gasAlpha = (pgas[i] + pgas[i + 1]) * 0.5
+            if gasAlpha > PEDAL_SKIP_ALPHA then
+                gasColor.mult = gasAlpha
+                qa:set(rx[i] - sx[i] * strip, ry[i] - sy[i] * strip, rz[i] - sz[i] * strip)
+                qb:set(rx[i], ry[i], rz[i])
+                qc:set(rx[i + 1], ry[i + 1], rz[i + 1])
+                qd:set(rx[i + 1] - sx[i + 1] * strip, ry[i + 1] - sy[i + 1] * strip, rz[i + 1] - sz[i + 1] * strip)
+                render.quad(qa, qb, qc, qd, gasColor, nil, false)
+            end
+        end
     end
 end
 
+-- Apex marks are a second pass, after every slot's ribbon and pedal edges. The trail pass does
+-- not write depth, so draw order alone decides which overlay is on top: drawing the marks last
+-- keeps one car's bar from being buried by another car's ribbon.
+local function drawSlotMarks(state, slotIndex, now)
+    local slot = trail.slots[slotIndex]
+    local sim = getSim()
+    local n = preparePoints(slotIndex, slot, now, sim)
+
+    if n < 2 then
+        return
+    end
+
+    local width = state.trailWidth
+    if width == nil or width <= 0 then
+        return
+    end
+
+    buildFrames(n, slotIndex, state.trailHeight, state.trailStack)
+
+    local scale = frameScale(state, sim)
+    local r, g, b = prepareColor(MARK_COLOR.r, MARK_COLOR.g, MARK_COLOR.b, 1, state.trailCurve, scale)
+    markColor.r, markColor.g, markColor.b = r, g, b
+
+    drawApexMarks(n, width * 0.5, state)
+end
+
 local function drawAll(state, now)
-    for slotIndex = 1, SLOT_COUNT do
-        if roster.enabled(slotIndex) then
-            drawSlot(state, slotIndex, now)
+    if state.showTrails or state.showPedalLines then
+        for slotIndex = 1, SLOT_COUNT do
+            if roster.enabled(slotIndex) then
+                drawSlot(state, slotIndex, now)
+            end
+        end
+    end
+
+    if state.showApexMarks then
+        for slotIndex = 1, SLOT_COUNT do
+            if roster.enabled(slotIndex) then
+                drawSlotMarks(state, slotIndex, now)
+            end
         end
     end
 end
 
 function renderer.draw(state)
-    if not state.showTrails then
+    -- The three overlays are independent: the main ribbon can be hidden while the pedal edges
+    -- or the apex marks stay on.
+    if not (state.showTrails or state.showPedalLines or state.showApexMarks) then
         return
     end
 

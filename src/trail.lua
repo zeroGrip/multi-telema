@@ -8,6 +8,10 @@
 
     Positions are stored as reported by CSP (world coordinates). The renderer converts them
     to the space glVertex expects; an origin shift must never rewrite this buffer.
+
+    Every point also carries the pedal and speed samples used by the renderer's pedal edges
+    and apex marks. They are stored at the same instant as the position, so a strip and a mark
+    describe the car as it actually passed that point.
 ]]
 
 local roster = require('src.roster')
@@ -27,10 +31,28 @@ local function finite(v)
     return v == v and v ~= math.huge and v ~= -math.huge
 end
 
+local function clamp01(v)
+    if v == nil or not finite(v) or v < 0 then
+        return 0
+    end
+    if v > 1 then
+        return 1
+    end
+    return v
+end
+
+local function nonNegative(v)
+    if v == nil or not finite(v) or v < 0 then
+        return 0
+    end
+    return v
+end
+
 local function newSlot()
     local x, y, z = {}, {}, {}
     local ux, uy, uz = {}, {}, {}
     local time = {}
+    local gas, brake, speed = {}, {}, {}
     for i = 1, MAX_POINTS do
         x[i] = 0
         y[i] = 0
@@ -39,6 +61,9 @@ local function newSlot()
         uy[i] = 1
         uz[i] = 0
         time[i] = 0
+        gas[i] = 0
+        brake[i] = 0
+        speed[i] = 0
     end
 
     return {
@@ -49,6 +74,9 @@ local function newSlot()
         uy = uy,
         uz = uz,
         time = time,
+        gas = gas,
+        brake = brake,
+        speed = speed,
         head = 0,
         count = 0,
         lastCarIdx = -1,
@@ -135,6 +163,9 @@ local function storePoint(slot, car, time)
     slot.uy[h] = u.y
     slot.uz[h] = u.z
     slot.time[h] = time
+    slot.gas[h] = clamp01(car.gas)
+    slot.brake[h] = clamp01(car.brake)
+    slot.speed[h] = nonNegative(car.speedKmh)
 
     slot.lastX = p.x
     slot.lastY = p.y
@@ -197,6 +228,12 @@ local function sample()
     end
 end
 
+-- Three independent overlays read the same buffer. Sampling must run while any of them is on,
+-- so hiding the main ribbon does not also freeze the pedal edges or the apex marks.
+local function visible(state)
+    return state.showTrails or state.showPedalLines or state.showApexMarks
+end
+
 function trail.update(dt, state)
     if sim == nil then
         sim = ac.getSim()
@@ -205,7 +242,7 @@ function trail.update(dt, state)
         return
     end
 
-    if not state.showTrails then
+    if not visible(state) then
         if trail.enabled then
             trail.resetAll()
             trail.enabled = false

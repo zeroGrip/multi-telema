@@ -57,7 +57,7 @@ function script.update(dt)
 end
 
 function script.windowMain(dt)
-    windowDrawn = true
+    windowDrawn = state.showChannels
     renderer.draw(dt, state)
 end
 
@@ -66,7 +66,9 @@ function script.windowSettings(dt)
 end
 ```
 
-* `windowDrawn` is set in `windowMain` and consumed by `script.update` on the next frame.
+* `windowDrawn` is set in `windowMain` from `state.showChannels` and consumed by `script.update`
+  on the next frame. With "Show channels" off the widget draws nothing and counts as hidden,
+  so the telemetry buffers reset; the trail is unaffected.
 * If the widget stays hidden for longer than 0.25 s the buffers are reset: a trace must not
   show a gap "before hiding / after showing". The trail is exempt — it is not part of the
   widget.
@@ -105,13 +107,16 @@ Display:
 
 | Key | Default |
 | --- | --- |
+| `showChannels` | `true` — master switch; off hides the whole telemetry widget |
 | `showHeader` | `true` |
 | `showGas` | `true` |
 | `showBrake` | `true` |
 | `showSteer` | `true` |
 | `showClutch` | `false` |
 | `showLiveBars` | `true` |
-| `showTrails` | `true` — the single switch for the on-track trails |
+| `showTrails` | `true` — the main ribbon; pedal edges and apex marks toggle separately |
+| `showPedalLines` | `false` — throttle/brake strips on the trail |
+| `showApexMarks` | `true` — speed-minimum bars on the trail |
 
 Style and graphs:
 
@@ -122,7 +127,7 @@ Style and graphs:
 | `lineThickness` | `2.0` | `1.0..5.0` px |
 | `bgAlpha` | `0.72` | `0.0..1.0` |
 | `fontScale` | `1.0` | `0.8..1.5` |
-| `trailWidth` | `0.25` | `0.1..2.0` m |
+| `trailWidth` | `0.1` | `0.1..2.0` m |
 | `trailBrightness` | `0.5` | `0.1..2.0` — config only |
 | `trailOpacity` | `1.0` | `0.0..1.0` |
 | `trailHeight` | `0.05` | `0.0..0.30` m — config only |
@@ -130,7 +135,16 @@ Style and graphs:
 | `trailCurve` | `0.5` | `0.0..1.0` — share of the tonemapping inversion |
 | `trailSaturation` | `1.0` | `0.0..2.0` |
 | `trailExposureWeight` | `0.0` | `0.0..2.0` |
-| `trailGlow` | `0.05` | `0.0..0.1` — strength of the additive halo |
+| `trailGlow` | `0` | `0.0..0.1` — strength of the additive halo, suppressed while pedal lines are on |
+| `trailPedalWidth` | `0.06` | `0.0..` m — config only, clamped to half the ribbon |
+| `trailMarkOpacity` | `0.7` | `0.0..1.0` — config only, independent of `trailOpacity` |
+| `trailMarkOverhang` | `0.15` | m — config only, beyond each ribbon edge |
+| `trailMarkThickness` | `0.03` | m — config only, along the tangent |
+| `trailMarkWindow` | `10` | samples — config only, half-width of the speed window |
+| `trailMarkDrop` | `1` | km/h — config only, minimum drop from the window maximum; `0` is debug-only |
+| `trailMarkTurnDeg` | `15` | deg — config only, minimum heading change |
+| `trailMarkMinSpeed` | `10` | km/h — config only, below this no mark |
+| `trailMarkSpacing` | `30` | m — config only, minimum distance between marks |
 
 There are no `showDeltas` and `showSpeedTrace` keys. There are no presets.
 
@@ -140,14 +154,18 @@ There are no `showDeltas` and `showSpeedTrace` keys. There are no presets.
 
 ```lua
 state = {
-    showHeader = true, showGas = true, showBrake = true, showSteer = true,
-    showClutch = false, showLiveBars = true, showTrails = true,
+    showChannels = true, showHeader = true, showGas = true, showBrake = true,
+    showSteer = true, showClutch = false, showLiveBars = true, showTrails = true,
+    showPedalLines = false, showApexMarks = true,
     timeWindow = 5.0, maxSteerDeg = 180, lineThickness = 2.0,
     bgAlpha = 0.72, fontScale = 1.0,
-    trailWidth = 0.25, trailBrightness = 0.5, trailOpacity = 1.0,
+    trailWidth = 0.1, trailBrightness = 0.5, trailOpacity = 1.0,
     trailHeight = 0.05, trailStack = 0.01,
     trailCurve = 0.5, trailSaturation = 1.0, trailExposureWeight = 0.0,
-    trailGlow = 0.05,
+    trailGlow = 0, trailPedalWidth = 0.06,
+    trailMarkOpacity = 0.7, trailMarkOverhang = 0.15, trailMarkThickness = 0.03,
+    trailMarkWindow = 10, trailMarkDrop = 1, trailMarkTurnDeg = 15,
+    trailMarkMinSpeed = 10, trailMarkSpacing = 30,
 }
 ```
 
@@ -157,11 +175,15 @@ and `trail_renderer.lua` read `config.state` and the slots through the roster ac
 Setters update `ac.storage` and the state at the same time:
 
 ```lua
-function config.setBool(key, value)  -- showHeader, showTrails, ...
+function config.setBool(key, value)  -- showChannels, showHeader, showTrails, showPedalLines,
+                                     -- showApexMarks, ...
 function config.setNumber(key, value) -- timeWindow, maxSteerDeg, lineThickness, bgAlpha, fontScale,
                                      -- trailWidth, trailBrightness, trailOpacity, trailHeight,
                                      -- trailStack, trailCurve, trailSaturation,
-                                     -- trailExposureWeight, trailGlow
+                                     -- trailExposureWeight, trailGlow, trailPedalWidth,
+                                     -- trailMarkOpacity, trailMarkOverhang, trailMarkThickness,
+                                     -- trailMarkWindow, trailMarkDrop, trailMarkTurnDeg,
+                                     -- trailMarkMinSpeed, trailMarkSpacing
 function config.setSlotEnabled(index, enabled)
 function config.setSlotCar(index, carIndex)
 function config.setSlotColor(index, color) -- color: rgbm
@@ -198,8 +220,9 @@ agree between modules:
 | `default` | default of the bool setting |
 
 `buffer`, `renderer`, `settings_ui` and `config` read this list and nothing else: a new trace
-with a direct `car.<field>` field is one record, not four parallel edits. `showHeader`,
-`showLiveBars` and `showTrails` are not channels: they have neither a buffer field nor a track.
+with a direct `car.<field>` field is one record, not four parallel edits. `showChannels`,
+`showHeader`, `showLiveBars`, `showTrails`, `showPedalLines` and `showApexMarks` are not
+channels: they have neither a buffer field nor a track.
 
 ### The buffer
 
@@ -340,8 +363,9 @@ only then. Named constants: `HEADER_H = 54`, `TRACK_GAP = 6`, `BAR_W = 5`, `BAR_
 
 ### The frame
 
-1. `local size = ui.windowSize()`; `local w, h = size.x, size.y`. If `w < 64` or `h < 48`,
-   return.
+1. If `state.showChannels == false`, return without drawing: the whole widget is hidden and
+   only the on-track trails remain. Otherwise `local size = ui.windowSize()`;
+   `local w, h = size.x, size.y`. If `w < 64` or `h < 48`, return.
 2. Background: `p1:set(0, 0)`, `p2:set(w, h)`, `ui.drawRectFilled(p1, p2, COL_BG, 0)`.
    Border: `ui.drawRect(p1, p2, COL_BORDER, 0, ui.CornerFlags.All, 1)`. Corners are not
    rounded. Inner padding `pad = 8`: `x0 = 8`, `y0 = 8`, `x1 = w - 8`, `y1 = h - 8`.
@@ -418,15 +442,18 @@ list:
   fallback `#<idx>`), the combo has no visible label (`##slotNCar`), so the colour square
   `ui.colorButton` goes right next to it; `ui.itemPopup` on a left click opens a popup with
   `ui.colorPicker` (`ui.ColorPickerFlags.NoAlpha`).
-* "Track trails" section (after the slots, before the channels): the "Show track trails"
-  checkbox (`showTrails`) and the sliders "Trail width" (`trailWidth`, 0.1..2.0 m, `%.2f m`),
-  "Trail opacity" (`trailOpacity`, 0.0..1.0, `%.2f`), "Glow" (`trailGlow`, 0.0..0.1, `%.3f`).
-  `trailBrightness`, `trailHeight`, `trailStack`, `trailCurve`, `trailSaturation` and
-  `trailExposureWeight` are gone from the window: the values are tuned and live in
-  `config.lua`. There is no age fade: the whole band inside the 20 s is drawn with the single
-  `trailOpacity`.
-* Channels: `showHeader`, then the four `channels.TRACES` records (checkbox
-  `channel.title`, key `channel.key`), then `showLiveBars`.
+* "Track trails" section (after the slots, before the channels): the "Main line" checkbox
+  (`showTrails`), the "Pedal lines" checkbox (`showPedalLines`), the "Apex marks" checkbox
+  (`showApexMarks`) and the sliders "Trail width" (`trailWidth`, 0.1..2.0 m, `%.2f m`),
+  "Trail opacity" (`trailOpacity`, 0..1, `%.2f`) and "Glow" (`trailGlow`, 0..0.1, `%.3f`).
+  The Glow slider is greyed out while "Pedal lines" is on (the halo is suppressed, see §9).
+  `trailBrightness`, `trailHeight`, `trailStack`, `trailCurve`,
+  `trailSaturation`, `trailExposureWeight` and every `trailPedal*`/`trailMark*` value are gone
+  from the window: the values are tuned and live in `config.lua`. There is no age fade: the
+  whole band inside the 20 s is drawn with the single `trailOpacity`.
+* Channels: `showChannels` (master switch: off hides the whole widget), `showHeader`, then
+  the four `channels.TRACES` records (checkbox `channel.title`, key `channel.key`), then
+  `showLiveBars`.
 * Sliders: `timeWindow` (2..10), `maxSteerDeg` (90..540), `lineThickness` (1..5),
   `bgAlpha` (0..1), `fontScale` (0.8..1.5).
 * "Reset to defaults" button — `config.resetDefaults()`.
@@ -466,17 +493,22 @@ is called once per module lifetime.
 ## 9. On-track trails (`src/trail.lua`, `src/trail_renderer.lua`)
 
 Every enabled car leaves a flat band of its own colour on the surface for the last 20 seconds.
-The trails do not depend on the widget window: there is a single switch, `showTrails`, on by
-default. These are separate modules and `buffer.lua` is not extended: telemetry needs a sample
-every 1/60 s, the trail needs a point only once the car has moved far enough.
+The trails do not depend on the widget window. There are three independent switches:
+`showTrails` (the main ribbon and its glow, on by default), `showPedalLines` (off) and
+`showApexMarks` (on); the buffer keeps sampling while any of them is on. These are separate
+modules and `buffer.lua` is not extended: telemetry needs a sample every 1/60 s, the trail
+needs a point only once the car has moved far enough.
 
 ### The buffer (`src/trail.lua`)
 
 * `MAX_POINTS = 1200` per slot (20 s at 60 points/s; the 1.5 m threshold covers ~324 km/h).
-* Arrays `x, y, z, ux, uy, uz, time` plus `head`, `count`, `lastCarIdx`, `lastX/Y/Z`,
-  `lastTime`. Everything is allocated at load; no tables are created in a frame.
+* Arrays `x, y, z, ux, uy, uz, time, gas, brake, speed` plus `head`, `count`, `lastCarIdx`,
+  `lastX/Y/Z`, `lastTime`. Everything is allocated at load; no tables are created in a frame.
 * A point is the world position `car.position` and `car.up` (the surface normal). According to
   the docs `car.position` corresponds to the model-space zero, i.e. road level.
+* `gas` and `brake` are `car.gas`/`car.brake` clamped to `0..1`; `speed` is `car.speedKmh`
+  clamped to `>= 0`. A nil or non-finite sample becomes 0. They are stored at the same instant
+  as the position, so a pedal edge and an apex mark describe the car as it passed that point.
 * `trail.clock` is the trail clock (`clock.lua`), independent of `buffer.clock`: the trail
   runs on every frame, the buffer only on drawn ones. Step, pause, replay, seek and clamping
   follow the same rules as §5; `trail` uses `clock.ticked` to decide when to take a point.
@@ -513,7 +545,7 @@ Resets:
 | Replay entry/exit | reset everything |
 | Seek backwards or a frame jump > 30 | reset everything |
 | Session, track (`ac.getTrackID`) or track length change | reset everything |
-| `showTrails = false` | reset everything, sampling stops |
+| `showTrails`, `showPedalLines`, `showApexMarks` all `false` | reset everything, sampling stops |
 | Pause | no new points, the trail stands still |
 
 ### Geometry and rendering (`src/trail_renderer.lua`)
@@ -533,10 +565,14 @@ Resets:
   (`BlendAdd`) with widths `half + step * layer`, `step = clamp(half * 0.5, 0.03, 0.18)`, and
   layer alpha `opacity * trailGlow * {0.5, 0.26, 0.12}`. The halo is drawn first, so the core
   covers its centre and the glow shows outside the edges. No textures and no post-processing
-  are needed. Then the mode returns to `AlphaBlend` and the core is drawn.
-* No fade: every visible segment (age up to 20 s) is drawn with the single alpha
-  `trailOpacity` from `rgbm.mult`. Points older than 20 s are simply dropped while copying, so
-  the band ends at the 20th second.
+  are needed. Then the mode returns to `AlphaBlend` and the core is drawn. The halo is
+  suppressed while `showPedalLines` is on: the two overlays fight for the same few centimetres
+  beside the ribbon. The stored `trailGlow` is not changed, so the halo returns as soon as
+  the pedal lines are turned off.
+* No fade: every visible core segment (age up to 20 s) is drawn with the single alpha
+  `trailOpacity` from `rgbm.mult`; the pedal edges are the exception and use the pedal value
+  as their alpha. Points older than 20 s are simply dropped while copying, so the band ends at
+  the 20th second.
 * Colour is `roster.color(i)` converted from sRGB to linear
   (`c <= 0.04045 ? c/12.92 : ((c+0.055)/1.055)^2.4`), then:
   1. `trailSaturation` — saturation around luma `0.2126r + 0.7152g + 0.0722b`;
@@ -553,6 +589,29 @@ Resets:
   and compresses saturated colours differently at different exposures. `trailCurve` compensates
   for that compression, `trailExposureWeight` for the residual difference between the white
   point and the actual exposure.
+* Pedal edges (`showPedalLines`): two flat strips just outside the core edges, from `half` to
+  `half + trailPedalWidth` (clamped to `half`), at the same offset. The left strip is
+  `L[i], L[i] + side*strip, L[i+1] + side*strip, L[i+1]` (brake, red); the right strip is the
+  mirror (throttle, green). The segment alpha is `(pedal[i] + pedal[i+1]) / 2`, linear, and is
+  **not** multiplied by `trailOpacity`; a segment with alpha ≤ `0.004` is skipped. The colours
+  are fixed sRGB values (`gas 0.13, 0.80, 0.13`, `brake 1.00, 0.13, 0.13`), through the same
+  chain as the ribbon but with saturation 1, so they keep their hue.
+* Apex marks (`showApexMarks`): a stateless scan over the speed array. Point `i` is an apex
+  when it is a local minimum in `[i - trailMarkWindow, i + trailMarkWindow]`, the drop from the
+  window maximum is at least `trailMarkDrop`, the angle between the heading at `i - w` and at
+  `i + w` is at least `trailMarkTurnDeg` (so a medium-radius corner still qualifies), the speed
+  is at least `trailMarkMinSpeed`, and the horizontal distance from the previous mark is at
+  least `trailMarkSpacing`. The mark is a white quad `2 * (half + trailMarkOverhang)` long and
+  `trailMarkThickness` wide, centred on the point, perpendicular to the ribbon
+  (`tangent = side × up`), lifted 5 mm above the ribbon, alpha `trailMarkOpacity`
+  (independent of `trailOpacity`: the bar is a reference, not part of the ribbon). Marks are
+  not stored: they appear when the window has passed the apex and disappear with the point.
+  They are drawn in a second pass after every slot's ribbon and pedal edges, so one car's
+  bar is not buried by another car's ribbon.
+* The three overlays are independent: with `showTrails = false` the pedal edges and apex marks
+  are still drawn from the same points. The core and its glow need `showTrails`; the strips
+  need `showPedalLines`; the bars need `showApexMarks`. The glow additionally needs
+  `showPedalLines = false`.
 * Slot order 1→4: the bottom layer first.
 * Every segment is drawn with one `render.quad(qa, qb, qc, qd, color, nil, false)`. The four
   `vec3` and the single `rgbm` for the halo are reused and mutated — `render.quad` copies the
@@ -574,10 +633,12 @@ Resets:
 * `render.quad` takes world coordinates: CSP applies `sim.originShift` itself. The buffer is
   **not** rewritten when the origin shifts. If the band turns out displaced in game, subtract
   `sim.originShift` in one place, in the renderer.
-* Worst case: 4 cars × 1200 segments ≈ 4800 `render.quad` per frame without glow; with
-  `trailGlow > 0` up to 19 200 (core + 3 layers). The 1.5 m threshold lowers this in practice;
-  if the FPS drops, reduce `GLOW_LAYERS`, raise `MIN_DISTANCE` to 2.0 m or reduce `MAX_POINTS`
-  — these are constants, not settings.
+* Worst case: 4 cars × 1200 segments ≈ 4800 core `render.quad` per frame without glow; with
+  `trailGlow > 0` up to 19 200 (core + 3 layers). Pedal edges add up to 2 quads per segment
+  (≈9600) and apex marks a handful (one per 30 m). A zero pedal skips its quad, so the brake
+  side is mostly absent. The 1.5 m threshold lowers this in practice; if the FPS drops,
+  reduce `GLOW_LAYERS`, raise `MIN_DISTANCE` to 2.0 m or reduce `MAX_POINTS` — these are
+  constants, not settings.
 * The fixed 20 s limitation: two cars running far apart will not show the same stint. A "last
   lap" mode is a separate task and is out of scope for this iteration.
 
@@ -606,7 +667,7 @@ Resets:
 | Trail: car standing still (`< 2` km/h) | No new points, the old band stands |
 | Trail: jump > 30 m | The slot is reset, a new line starts from the new point |
 | Trail: `n < 2` points | The band is not drawn |
-| Trail: `showTrails = false` | All slots are reset, the callback returns immediately |
+| Trail: all overlays off (`showTrails`, `showPedalLines`, `showApexMarks`) | All slots are reset, the callback returns immediately |
 | Trail: degenerate segment (duplicate point) | The previous direction or world-up × tangent is used; no NaN appears |
 | Trail: `trailWidth <= 0` | The band is not drawn |
 | Trail: `trailOpacity = 0` | The band is invisible (alpha 0) |

@@ -203,6 +203,13 @@ ui = {
     pathClear = function() end,
     pathLineTo = function() end,
     pathStroke = function() end,
+    disabledDepth = 0,
+    pushDisabled = function()
+        ui.disabledDepth = ui.disabledDepth + 1
+    end,
+    popDisabled = function()
+        ui.disabledDepth = ui.disabledDepth - 1
+    end,
 }
 
 -- render: only the calls trail_renderer makes. The callback is captured so tests can invoke

@@ -22,9 +22,16 @@ local SLOT_COUNT = roster.SLOT_COUNT
 config.CLUTCH_INVERT = false
 
 local BOOL_DEFAULTS = {
+    -- Master switch for the telemetry widget: off hides the whole window, leaving only the
+    -- on-track trails visible.
+    showChannels = true,
     showHeader = true,
     showLiveBars = true,
     showTrails = true,
+    -- Overlays on the trail. Apex marks are on by default; the pedal edges stay off until the
+    -- user asks for them.
+    showPedalLines = false,
+    showApexMarks = true,
 }
 
 -- Trace toggles come from the registry, so a channel's default lives next to its field,
@@ -40,9 +47,9 @@ local NUMBER_DEFAULTS = {
     lineThickness = 2.0,
     bgAlpha = 0.72,
     fontScale = 1.0,
-    trailWidth = 0.25,
+    trailWidth = 0.1,
     -- Rendering coefficients. Brightness, height and stack are fixed in config; only width,
-    -- opacity, fade and glow stay in the settings window.
+    -- opacity and glow stay in the settings window.
     trailBrightness = 0.5,
     trailOpacity = 1.0,
     trailHeight = 0.05,
@@ -52,8 +59,28 @@ local NUMBER_DEFAULTS = {
     trailCurve = 0.5,
     trailSaturation = 1.0,
     trailExposureWeight = 0.0,
-    -- Additive halo around the ribbon, 0 = off, 0.1 = maximum.
-    trailGlow = 0.05,
+    -- Additive halo around the ribbon, 0 = off, 0.1 = maximum. Suppressed while the pedal
+    -- lines are on (they overlap visually); the value is kept for when they are turned off.
+    trailGlow = 0,
+    -- Pedal edges: thin strips outside the ribbon. Their alpha is the pedal value itself, not
+    -- trailOpacity: a half-pressed pedal is already half transparent, and the ribbon opacity
+    -- would dim it a second time. The width is clamped to half the ribbon in the renderer.
+    trailPedalWidth = 0.06,
+    -- Apex marks: a white bar at the lowest-speed point of a corner. The window counts trail
+    -- samples (~1.5 m apart), the drop and minimum speed are km/h, the turn is degrees and
+    -- the spacing is metres. Opacity is independent of trailOpacity: the mark is a reference,
+    -- so fading the ribbon must not fade it. The drop must stay above zero: at 0 every point
+    -- of a constant-speed corner is a local minimum, so the spacing gate would paint a bar
+    -- every `trailMarkSpacing` metres. 1 km/h filters that and the sub-km/h wobble of a steady
+    -- throttle while still catching real lifts.
+    trailMarkOpacity = 0.7,
+    trailMarkOverhang = 0.15,
+    trailMarkThickness = 0.03,
+    trailMarkWindow = 10,
+    trailMarkDrop = 1,
+    trailMarkTurnDeg = 15,
+    trailMarkMinSpeed = 10,
+    trailMarkSpacing = 30,
 }
 
 local function copyColor(color)
